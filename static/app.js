@@ -159,5 +159,5 @@ $("createBtn").onclick = async () => {
         status("Error: " + error.message);
     } finally {
         $("createBtn").disabled = !videoId;
-    }a
+    }
 };
