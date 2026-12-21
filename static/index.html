@@ -1,1 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ClipForge — Viral Clips in Seconds</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="ambient ambient-left"></div><div class="ambient ambient-right"></div>
+<main class="app-shell">
+<header class="topbar">
+  <a class="brand-lockup" href="/" aria-label="ClipForge home">
+    <span class="brand-mark">▶</span>
+    <span class="brand-copy"><strong>Clip<span>Forge</span></strong><small>by Veerabhadra B M</small></span>
+  </a>
+  <nav class="main-nav" aria-label="Main navigation">
+    <a class="nav-item active" href="/" aria-current="page"><span>▣</span> Clip Generator</a>
+    <span class="nav-item muted-nav"><span>◷</span> History</span>
+    <span class="nav-item muted-nav"><span>⚙</span> Settings</span>
+  </nav>
+  <div class="profile"><span class="avatar">VB</span><span><strong>Veerabhadra B M</strong><small>Developer</small></span><span class="profile-chevron">⌄</span></div>
+</header>
 
+<section class="hero">
+  <h1>Create <em>Viral Clips</em> in Seconds</h1>
+  <p>Upload a video, set your preferences, and get short, engaging clips instantly.</p>
+</section>
+
+<section class="panel source-panel">
+  <div class="section-heading"><span class="step-number">1</span><h2>Add Your Source Video</h2></div>
+  <div id="uploadBox">
+    <label class="drop-zone" for="file">
+      <span class="cloud-icon">⇧</span>
+      <strong>Drag &amp; drop your video here</strong>
+      <span class="browse-hint">or click to browse</span>
+      <input id="file" type="file" accept="video/*">
+      <span class="supported">Supports: MP4, MOV, WEBM <b>|</b> Max size: 2 GB</span>
+    </label>
+  </div>
+  <div id="youtubeBox" class="youtube-box hidden">
+    <input id="yturl" placeholder="https://www.youtube.com/watch?v=...">
+    <button id="ytBtn" class="outline-button" type="button">Import YouTube URL</button>
+    <small>YouTube import requires yt-dlp on the server and may be restricted by video permissions.</small>
+  </div>
+  <div class="source-actions">
+    <button class="source-action active" id="uploadTab" type="button">⇧ Upload Video</button>
+    <button class="source-action" id="youtubeTab" type="button">↗ YouTube URL</button>
+  </div>
+  <div id="sourceInfo" class="source-info hidden"></div>
+</section>
+
+<div class="settings-grid">
+  <section class="panel clipping-panel">
+    <div class="section-heading"><span class="step-number">2</span><h2>Choose Your Clipping Style</h2></div>
+    <div class="mode-grid">
+      <button class="mode selected" data-mode="auto" type="button">
+        <span class="mode-top"><b><i>ϟ</i> Automatic (AI)</b><span class="recommended">Recommended</span><span class="choice-dot checked"></span></span>
+        <small>Detects visual scene changes throughout the video and groups continuous segments into clips.</small>
+      </button>
+      <button class="mode" data-mode="manual" type="button">
+        <span class="mode-top"><b><i>✂</i> Manual</b><span class="choice-dot"></span></span>
+        <small>Pick your own start and end times to create custom clips.</small>
+      </button>
+    </div>
+    <div class="duration-field field">
+      <label for="clipDuration"><span>◴</span> Target Clip Duration <span class="info">ⓘ</span></label>
+      <div class="duration-choices" role="group" aria-label="Target clip duration">
+        <button type="button" data-duration="15">15s</button>
+        <button type="button" data-duration="30">30s</button>
+        <button type="button" data-duration="60" class="selected">60s</button>
+        <button type="button" data-duration="90">90s</button>
+        <button type="button" data-duration="120">120s</button>
+        <button type="button" data-duration="custom">Custom</button>
+      </div>
+      <input id="clipDuration" type="number" min="3" max="600" value="60" class="custom-duration hidden">
+      <small class="helper">Clips are grouped at detected visual boundaries. A detected segment is not split just to meet the target.</small>
+    </div>
+    <div id="manualBox" class="manual-box hidden">
+      <div class="manual-head"><b>Manual timestamps</b><button id="addRange" class="text-btn" type="button">+ Add another clip</button></div>
+      <div id="ranges"><div class="range"><input class="start" placeholder="Start (e.g. 00:01:20)"><input class="end" placeholder="End (e.g. 00:02:00)"><button class="remove" type="button" title="Remove">×</button></div></div>
+    </div>
+  </section>
+
+  <section class="panel output-panel">
+    <div class="section-heading"><span class="step-number">3</span><h2>Output Settings</h2></div>
+    <div class="field">
+      <label for="aspectRatio"><span class="field-icon">▣</span> Video Aspect Ratio</label>
+      <select id="aspectRatio">
+        <option value="9:16" selected>▣  9:16 - Instagram Reels / YouTube Shorts</option>
+        <option value="16:9">▰  16:9 - YouTube Landscape</option>
+        <option value="1:1">□  1:1 - Instagram Square</option>
+        <option value="4:5">▯  4:5 - Instagram Portrait</option>
+      </select>
+    </div>
+    <div class="field subtitle-field">
+      <label for="subtitleToggle"><span class="field-icon">▤</span> Subtitles</label>
+      <label class="switch-row" aria-label="Toggle subtitles">
+        <input type="checkbox" id="subtitleToggle">
+        <span class="switch-track"></span>
+      </label>
+    </div>
+    <div class="language-note"><span>◎</span><span>Language <b>Auto Detect</b><small>Spoken language is detected automatically when subtitles are enabled.</small></span></div>
+  </section>
+</div>
+
+<button id="createBtn" class="create-button" disabled><span>✧</span> Create Clips <b>›</b></button>
+<div id="status" class="status"></div>
+<section id="results" class="panel results-panel hidden">
+  <div class="section-heading"><span class="step-number">✓</span><h2>Your Generated Clips</h2></div>
+  <div id="clipList" class="clips"></div>
+</section>
+<footer><span>〈/〉 Built by <b>Veerabhadra B M</b></span><span>CLIPFORGE · VIDEO CLIP GENERATOR</span></footer>
+</main>
+<script src="/static/app.js"></script>
+</body>
+</html>
