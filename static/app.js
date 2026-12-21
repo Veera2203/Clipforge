@@ -1,163 +1,18 @@
-let videoId = null;
-let mode = "auto";
-const $ = id => document.getElementById(id);
-
-function status(message) {
-    $("status").textContent = message;
-}
-
-function setSource(data) {
-    videoId = data.video_id;
-    $("sourceInfo").classList.remove("hidden");
-    $("sourceInfo").textContent =
-        `✓ ${data.filename} · ${(data.duration / 60).toFixed(1)} min`;
-    $("createBtn").disabled = false;
-    status("Source ready. Choose your clip settings.");
-}
-
-// Source tabs
-$("uploadTab").onclick = () => {
-    $("uploadTab").classList.add("active");
-    $("youtubeTab").classList.remove("active");
-    $("uploadBox").classList.remove("hidden");
-    $("youtubeBox").classList.add("hidden");
-};
-$("youtubeTab").onclick = () => {
-    $("youtubeTab").classList.add("active");
-    $("uploadTab").classList.remove("active");
-    $("youtubeBox").classList.remove("hidden");
-    $("uploadBox").classList.add("hidden");
-};
-
-// Upload video
-$("file").onchange = async event => {
-    const file = event.target.files[0];
-    if (!file) return;
-    status("Uploading video...");
-    const form = new FormData();
-    form.append("video", file);
-    try {
-        const response = await fetch("/api/upload", { method: "POST", body: form });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || "Upload failed.");
-        setSource(data);
-    } catch (error) {
-        status("Error: " + error.message);
-    }
-};
-
-// YouTube import
-$("ytBtn").onclick = async () => {
-    const form = new FormData();
-    form.append("url", $("yturl").value.trim());
-    status("Importing YouTube video...");
-    try {
-        const response = await fetch("/api/youtube", { method: "POST", body: form });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || "YouTube import failed.");
-        setSource(data);
-    } catch (error) {
-        status("Error: " + error.message);
-    }
-};
-
-// Clipping mode
-document.querySelectorAll(".mode").forEach(button => {
-    button.onclick = () => {
-        mode = button.dataset.mode;
-        document.querySelectorAll(".mode").forEach(item => {
-            item.classList.toggle("selected", item === button);
-            item.querySelector(".choice-dot").classList.toggle("checked", item === button);
-        });
-        $("manualBox").classList.toggle("hidden", mode !== "manual");
-    };
-});
-
-// Duration presets
-document.querySelectorAll("[data-duration]").forEach(button => {
-    button.onclick = () => {
-        document.querySelectorAll("[data-duration]").forEach(item => item.classList.toggle("selected", item === button));
-        const custom = button.dataset.duration === "custom";
-        $("clipDuration").classList.toggle("hidden", !custom);
-        if (!custom) $("clipDuration").value = button.dataset.duration;
-        else $("clipDuration").focus();
-    };
-});
-
-// Manual timestamps
-function addRange() {
-    const element = document.createElement("div");
-    element.className = "range";
-    element.innerHTML = `
-        <input class="start" placeholder="Start (e.g. 00:01:20)">
-        <input class="end" placeholder="End (e.g. 00:02:00)">
-        <button class="remove" type="button" title="Remove">×</button>
-    `;
-    element.querySelector(".remove").onclick = () => element.remove();
-    $("ranges").appendChild(element);
-}
-$("addRange").onclick = addRange;
-document.querySelectorAll(".range .remove").forEach(button => {
-    button.onclick = () => button.closest(".range").remove();
-});
-
-function seconds(value) {
-    if (!value.includes(":")) return Number(value);
-    return value.split(":").reduce((total, part) => total * 60 + Number(part), 0);
-}
-
-// Create clips
-$("createBtn").onclick = async () => {
-    if (!videoId) return;
-    let timestamps = [];
-    if (mode === "manual") {
-        timestamps = [...document.querySelectorAll(".range")].map(element => ({
-            start: seconds(element.querySelector(".start").value.trim()),
-            end: seconds(element.querySelector(".end").value.trim())
-        })).filter(item =>
-            Number.isFinite(item.start) && Number.isFinite(item.end) && item.end > item.start
-        );
-        if (!timestamps.length) {
-            status("Please enter at least one valid start and end time.");
-            return;
-        }
-    }
-
-    const aspectRatio = $("aspectRatio").value;
-    const subtitles = $("subtitleToggle").checked;
-    $("createBtn").disabled = true;
-    status(mode === "auto"
-        ? "Detecting scenes across the entire video and creating clips. This may take time..."
-        : "Creating your clips. Please wait...");
-
-    try {
-        const response = await fetch("/api/clips", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-                video_id: videoId,
-                mode,
-                duration: Number($("clipDuration").value),
-                timestamps,
-                aspect_ratio: aspectRatio,
-                subtitles
-            })
-        });
-        const data = await response.json();
-        if (!response.ok) throw new Error(data.detail || "Clip generation failed.");
-        $("results").classList.remove("hidden");
-        $("clipList").innerHTML = data.clips.map(clip => `
-            <div class="clip">
-                <b>${clip.name}</b>
-                <small>${clip.start}s – ${clip.end}s · ${clip.aspect_ratio}</small>
-                <a href="${clip.url}" download>↓ Download MP4</a>
-            </div>
-        `).join("");
-        status(data.message);
-        $("results").scrollIntoView({ behavior: "smooth" });
-    } catch (error) {
-        status("Error: " + error.message);
-    } finally {
-        $("createBtn").disabled = !videoId;
-    }
-};
+let videoId=null, mode="auto", totalDuration=0, localPreviewUrl=null;
+const $=id=>document.getElementById(id);
+function status(message){$("status").textContent=message;}
+function fmt(seconds){seconds=Math.max(0,Math.floor(Number(seconds)||0));const h=Math.floor(seconds/3600),m=Math.floor(seconds%3600/60),s=seconds%60;return h?`${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`:`${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;}
+function toSeconds(value){const parts=String(value).trim().split(':').map(Number);if(!parts.length||parts.some(n=>!Number.isFinite(n)||n<0))return NaN;return parts.reduce((a,n)=>a*60+n,0);}
+function setSource(data){videoId=data.video_id;totalDuration=Number(data.duration)||0;$('sourceInfo').classList.remove('hidden');$('sourceInfo').textContent=`✓ ${data.filename} · ${fmt(totalDuration)} · Source ready`;$('createBtn').disabled=false;$('timelineEndLabel').textContent=fmt(totalDuration);$('startRange').max=totalDuration;$('endRange').max=totalDuration;$('endRange').value=Math.min(15,totalDuration);$('customEnd').value=fmt(Math.min(15,totalDuration));syncTimeline();status('Source ready. Choose your clip settings.');}
+$('uploadTab').onclick=()=>{$('uploadTab').classList.add('active');$('youtubeTab').classList.remove('active');$('uploadBox').classList.remove('hidden');$('youtubeBox').classList.add('hidden');};
+$('youtubeTab').onclick=()=>{$('youtubeTab').classList.add('active');$('uploadTab').classList.remove('active');$('youtubeBox').classList.remove('hidden');$('uploadBox').classList.add('hidden');};
+$('file').onchange=async e=>{const file=e.target.files[0];if(!file)return;if(localPreviewUrl)URL.revokeObjectURL(localPreviewUrl);localPreviewUrl=URL.createObjectURL(file);$('preview').src=localPreviewUrl;$('preview').classList.remove('hidden');status('Uploading video...');const form=new FormData();form.append('video',file);try{const r=await fetch('/api/upload',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||'Upload failed');setSource(d);}catch(err){status('Error: '+err.message);}};
+$('ytBtn').onclick=async()=>{const form=new FormData();form.append('url',$('yturl').value.trim());status('Importing YouTube video...');try{const r=await fetch('/api/youtube',{method:'POST',body:form});const d=await r.json();if(!r.ok)throw Error(d.detail||'YouTube import failed');$('preview').classList.add('hidden');setSource(d);}catch(err){status('Error: '+err.message);}};
+document.querySelectorAll('.mode').forEach(btn=>btn.onclick=()=>{mode=btn.dataset.mode;document.querySelectorAll('.mode').forEach(b=>{b.classList.toggle('selected',b===btn);b.querySelector('.choice-dot').classList.toggle('checked',b===btn);});$('manualBox').classList.toggle('hidden',mode!=='manual');$('customBox').classList.toggle('hidden',mode!=='custom');$('durationField').classList.toggle('hidden',mode!=='auto');});
+document.querySelectorAll('[data-duration]').forEach(btn=>btn.onclick=()=>{document.querySelectorAll('[data-duration]').forEach(b=>b.classList.toggle('selected',b===btn));const custom=btn.dataset.duration==='custom';$('clipDuration').classList.toggle('hidden',!custom);if(!custom)$('clipDuration').value=btn.dataset.duration;else $('clipDuration').focus();});
+function addRange(){const el=document.createElement('div');el.className='range';el.innerHTML='<input class="start" placeholder="Start (e.g. 00:01:20)"><input class="end" placeholder="End (e.g. 00:02:00)"><button class="remove" type="button">×</button>';el.querySelector('.remove').onclick=()=>el.remove();$('ranges').appendChild(el);}
+$('addRange').onclick=addRange;document.querySelectorAll('.range .remove').forEach(b=>b.onclick=()=>b.closest('.range').remove());
+function syncTimeline(fromInput=false){if(!totalDuration)return;let start=fromInput?toSeconds($('customStart').value):Number($('startRange').value);let end=fromInput?toSeconds($('customEnd').value):Number($('endRange').value);if(!Number.isFinite(start)||!Number.isFinite(end))return;start=Math.max(0,Math.min(start,totalDuration));end=Math.max(0,Math.min(end,totalDuration));if(end<=start)end=Math.min(totalDuration,start+1);$('startRange').value=start;$('endRange').value=end;$('customStart').value=fmt(start);$('customEnd').value=fmt(end);$('selectedDuration').textContent=fmt(end-start);const left=start/totalDuration*100,right=end/totalDuration*100;$('selectionFill').style.left=left+'%';$('selectionFill').style.width=(right-left)+'%';}
+$('startRange').oninput=()=>syncTimeline();$('endRange').oninput=()=>syncTimeline();$('customStart').onchange=()=>syncTimeline(true);$('customEnd').onchange=()=>syncTimeline(true);
+$('createBtn').onclick=async()=>{if(!videoId)return;let timestamps=[];if(mode==='manual'){timestamps=[...document.querySelectorAll('.range')].map(el=>({start:toSeconds(el.querySelector('.start').value),end:toSeconds(el.querySelector('.end').value)})).filter(x=>Number.isFinite(x.start)&&Number.isFinite(x.end)&&x.end>x.start);if(!timestamps.length){status('Enter at least one valid start and end time.');return;}}else if(mode==='custom'){const start=toSeconds($('customStart').value),end=toSeconds($('customEnd').value);if(!Number.isFinite(start)||!Number.isFinite(end)||end<=start||end>totalDuration){status('Enter a valid custom range within the video duration.');return;}timestamps=[{start,end}];}
+const body={video_id:videoId,mode,duration:Number($('clipDuration').value)||60,timestamps,aspect_ratio:$('aspectRatio').value,subtitles:$('subtitleToggle').checked};$('createBtn').disabled=true;status('Creating clips. This may take a while on free hosting...');try{const r=await fetch('/api/clips',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.detail||'Clip generation failed');$('results').classList.remove('hidden');$('clipList').innerHTML=d.clips.map(c=>`<article class="clip"><b>${c.name}</b><small>${c.start}s – ${c.end}s · ${c.aspect_ratio}</small><a href="${c.url}" download>↓ Download MP4</a></article>`).join('');status(d.message);$('results').scrollIntoView({behavior:'smooth'});}catch(err){status('Error: '+err.message);}finally{$('createBtn').disabled=!videoId;}};
